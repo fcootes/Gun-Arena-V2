@@ -43,7 +43,7 @@ class MockAudio {
 }
 (globalThis as any).Audio = MockAudio;
 const { AUDIO, LMG_MECHANICAL_AUDIO_URLS, FIRST_BATCH_AUDIO_URLS, SECOND_BATCH_AUDIO_URLS, THIRD_BATCH_AUDIO_URLS } = await import('../src/audio');
-const { playWeaponReloadAudio, playLmgMechanicalEvent, updateSmgReloadAudio, playShotgunMechanicalEvent, playBattleRifleMechanicalEvent, playSniperBoltEvent, updateSniperReloadAudio, stopWeaponReloadAudio, stopWeaponAudio, pauseWeaponAudio, resumeWeaponAudio, playLmgFire, playBattleRifleFire, updateMinigunWeaponAudio, releaseMinigunAudio, playMinigunCoolingAudio, playAutomaticWeaponFire, updatePlasmaReloadAudio, updateRailgunWeaponAudio, updateRocketLockAudio } = await import('../src/weaponAudio');
+const { playWeaponReloadAudio, playLmgMechanicalEvent, updateSmgReloadAudio, playShotgunMechanicalEvent, playBattleRifleMechanicalEvent, playSniperBoltEvent, updateSniperReloadAudio, stopWeaponReloadAudio, stopWeaponAudio, pauseWeaponAudio, resumeWeaponAudio, playLmgFire, playBattleRifleFire, updateMinigunWeaponAudio, releaseMinigunAudio, playMinigunCoolingAudio, playAutomaticWeaponFire, updatePlasmaReloadAudio, updateRailgunWeaponAudio, updateRocketRefreshAudio } = await import('../src/weaponAudio');
 for (const track of Object.values(AUDIO)) track.prepare();
 const latest = (track: typeof AUDIO.arSingle) => track.pool[(track.index + track.poolSize - 1) % track.poolSize] as unknown as MockAudio;
 const plays = (track: typeof AUDIO.arSingle) => track.pool.reduce((n, audio) => n + (audio as unknown as MockAudio).plays, 0);
@@ -377,22 +377,28 @@ for(const speed of [1,.75,.9]) {
 }
 console.log('PASS: original WAV cover impact exactly once at 3.1656 s with class scaling; cancelled pre-lock reloads remain silent');
 
-const launcherClose = AUDIO.lmgCoverClose;
+const launcherClose = AUDIO.rocketLock, launcherHiss = AUDIO.rocketRelease;
 for (const speed of [1, .65, 1.4]) {
-  launcherClose.stop();
-  const closeDuration = .792 * speed;
-  const marker = .35 * closeDuration;
-  const count = plays(launcherClose);
-  updateRocketLockAudio(marker + .10, marker + .01, closeDuration);
-  assert.equal(plays(launcherClose), count, 'No cue while the hatch is still moving');
-  updateRocketLockAudio(marker + .01, marker - .01, closeDuration);
+  stopWeaponAudio();
+  const duration = 3.96 * speed;
+  const lock = .16 * duration, hiss = .13 * duration;
+  const count = plays(launcherClose), releases = plays(launcherHiss);
+  const original = plays(AUDIO.lmgCoverClose);
+  updateRocketRefreshAudio(lock + .1, lock + .01, duration);
+  assert.equal(plays(launcherClose), count, 'No cue while the carriage is still moving');
+  updateRocketRefreshAudio(lock + .01, lock - .01, duration);
   assert.equal(plays(launcherClose), count + 1);
   assert.ok(Math.abs(latest(launcherClose).currentTime - .01) < 1e-8);
-  updateRocketLockAudio(marker - .01, marker - .05, closeDuration);
-  assert.equal(plays(launcherClose), count + 1, 'Hatch lock plays only on the first crossing');
+  updateRocketRefreshAudio(hiss + .01, hiss - .01, duration);
+  assert.equal(plays(launcherClose), count + 1, 'Confirmation plays only on the first crossing');
+  assert.equal(plays(launcherHiss), releases + 1);
+  assert.equal(plays(AUDIO.lmgCoverClose), original, 'Launcher uses its own voice');
   pauseWeaponAudio();
-  assert.ok(latest(launcherClose).paused);
-  stopWeaponAudio();
+  assert.ok(latest(launcherClose).paused && latest(launcherHiss).paused);
+  resumeWeaponAudio();
+  assert.ok(!latest(launcherClose).paused && !latest(launcherHiss).paused);
+  stopWeaponReloadAudio();
   assert.equal(latest(launcherClose).currentTime, 0);
+  assert.equal(latest(launcherHiss).currentTime, 0);
 }
-console.log('PASS: Rocket Launcher lock uses the approved hatch cut once on the class-scaled closure clock');
+console.log('PASS: W05 lock and release cues cross the class-scaled reload clock once and stop with the reload');

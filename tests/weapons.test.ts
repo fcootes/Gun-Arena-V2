@@ -79,7 +79,7 @@ const semanticFeatures: Record<string, string[]> = {
   laser: ['Sculpted continuous emitter', 'cartridge pressure vessel', 'cooling shutter'],
   minigun: ['Rotary barrel', 'Flexible ammunition', 'spade'],
   railgun: ['conductive rail', 'Hydraulic', 'Capacitor'],
-  rocket: ['launch tube', 'exhaust cone', 'Hinged access housing', 'Armoured exchange cassette'],
+  rocket: ['cylindrical graphite armour', 'front shock shroud', 'Armoured underslung carriage', 'Sealed fictional refresh cartridge', 'illuminated status field'],
   grenade_launcher: ['Revolver cylinder', '40mm chamber', 'Leaf sight'],
 };
 const fingerprints = new Set<string>();

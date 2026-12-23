@@ -144,13 +144,15 @@ export function WeaponStudio({ weaponId }: { weaponId: string }) {
       modelBounds.getSize(modelSize);
     }
     function fitCamera() {
+      const rocket = currentWeaponId === 'rocket';
       const distance = Math.max(
         0.4,
         (Math.max(modelSize.y, modelSize.x / camera.aspect) /
           (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)))) *
-          1.3,
+          (rocket ? 1.46 : 1.3),
       );
-      camera.position.set(0.12, 0.08, 1).normalize().multiplyScalar(distance);
+      controls.target.set(0, rocket ? -.044 : 0, 0);
+      camera.position.set(0.12, 0.08, 1).normalize().multiplyScalar(distance).add(controls.target);
     }
     centerModel();
     scene.add(weapon);

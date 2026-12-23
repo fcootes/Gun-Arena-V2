@@ -18,7 +18,7 @@ import { audioManager } from './campaignAudio';
 import { PostDeathMenu } from './PostDeathMenu';
 import { beginShotgunCycle, cancelShotgunCycle } from './shotgunMechanics';
 import { beginWeaponReload, advanceWeaponReload, cancelWeaponReload, interruptShellReload } from './weaponReload';
-import { prepareWeaponAudio, releaseWeaponAudio, playWeaponReloadAudio, playShotgunMechanicalEvent, playSniperBoltEvent, updateSniperReloadAudio, updateSmgReloadAudio, playBattleRifleMechanicalEvent, playLmgMechanicalEvent, playRailgunMechanicalEvent, stopWeaponReloadAudio, updateRocketLockAudio, stopWeaponAudio, pauseWeaponAudio, resumeWeaponAudio, playLmgFire, playBattleRifleFire, updateMinigunWeaponAudio, releaseMinigunAudio, playMinigunCoolingAudio, playAutomaticWeaponFire, updatePlasmaReloadAudio, updateRailgunWeaponAudio } from './weaponAudio';
+import { prepareWeaponAudio, releaseWeaponAudio, playWeaponReloadAudio, playShotgunMechanicalEvent, playSniperBoltEvent, updateSniperReloadAudio, updateSmgReloadAudio, playBattleRifleMechanicalEvent, playLmgMechanicalEvent, playRailgunMechanicalEvent, stopWeaponReloadAudio, updateRocketRefreshAudio, stopWeaponAudio, pauseWeaponAudio, resumeWeaponAudio, playLmgFire, playBattleRifleFire, updateMinigunWeaponAudio, releaseMinigunAudio, playMinigunCoolingAudio, playAutomaticWeaponFire, updatePlasmaReloadAudio, updateRailgunWeaponAudio } from './weaponAudio';
 import './ModePosters.css';
 import { createWeaponAssembly, disposeWeaponObject } from './weaponModels';
 import { useEffect, useRef, useState } from 'react';
@@ -3243,15 +3243,14 @@ export default function App() {
           const wasReloading = ws.reloading;
           // Inactive manual actions freeze at their actual handle position.
           if (w.id === 'sniper' && player.slotIndex !== i) return;
-          const rocketSequence = i === player.slotIndex && w.id === 'rocket' && wasReloading
-            ? ws.reloadSequence : undefined;
-          const close = rocketSequence?.phases.at(-1);
+          const rocketRefresh = i === player.slotIndex && w.id === 'rocket' && wasReloading
+            && ws.reloadSequence?.kind === 'tube';
           const beforeReload = ws.reloadT ?? 0;
           advanceWeaponReload(w, ws, dt, undefined, player.slotIndex === i && w.id === 'shotgun' ? playShotgunMechanicalEvent : undefined,
             w.id === 'sniper' ? playSniperBoltEvent : undefined, w.id === 'br' && player.slotIndex === i ? playBattleRifleMechanicalEvent : undefined,
             w.id === 'lmg' && player.slotIndex === i ? playLmgMechanicalEvent : undefined,
             w.id === 'railgun' && player.slotIndex === i ? playRailgunMechanicalEvent : undefined);
-          if (close?.phase === 'close') updateRocketLockAudio(beforeReload, ws.reloadT ?? 0, close.duration);
+          if (rocketRefresh) updateRocketRefreshAudio(beforeReload, ws.reloadT ?? 0, ws.totalReloadT ?? 0);
           if (w.id === 'sniper') updateSniperReloadAudio(ws);
           if (w.id === 'smg' && player.slotIndex === i) updateSmgReloadAudio(ws);
           if (player.slotIndex === i && w.id === 'laser') updatePlasmaReloadAudio(ws);

@@ -5,11 +5,15 @@ import { resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
 
+const { ROCKET_REFRESH } = await import('tsx/esm/api').then(({ tsImport }) =>
+  tsImport('../src/rocketAnimation.ts', import.meta.url));
+
 const output = resolve(process.env.ROCKET_OUTPUT ?? 'work/rocket-evidence');
 const frames = resolve(output, 'frames');
 mkdirSync(frames, { recursive: true });
 const errors = [];
 const fps = 24;
+const stillsOnly = process.env.ROCKET_STILLS_ONLY === '1';
 const server = await createServer({
   logLevel: 'error',
   server: { host: '127.0.0.1', port: Number(process.env.ROCKET_PORT ?? 3185), strictPort: true, hmr: false },
@@ -25,7 +29,7 @@ const server = await createServer({
           window.__rocketStudio = {
             selected: currentWeaponId,
             phase: studioPhase?.phases[studioPhase.index].phase,
-            progress: studioPhase ? studioPhase.elapsed / studioPhase.phases[studioPhase.index].duration : 0,
+            progress: launcherReload?.reloading ? 1 - launcherReload.reloadT / launcherReload.totalReloadT : 0,
             cassette: assembly.parts.reloadRound?.visible,
           };
         ` + marker);
@@ -64,11 +68,15 @@ const server = await createServer({
               const slot = currentSlotState();
               const model = vmManager.root.getObjectByName('Weapon_rocket');
               const phase = slot.reloadSequence?.phases[slot.reloadSequence.index];
+              const carrier = model.getObjectByName('rocketUndercarriage');
+              const indicator = model.getObjectByName('rocketDisplay').children.find(node =>
+                node.material?.emissiveIntensity > 0 && node.material.emissive.getHex() !== 0).material;
               return {
                 ammo: slot.ammo, reserve: slot.reserve, shots: player.shotsFired, slot: player.slotIndex,
-                phase: phase?.phase, phaseDuration: phase?.duration, progress: phase ? slot.reloadSequence.elapsed / phase.duration : 0,
+                phase: phase?.phase, progress: phase ? 1 - slot.reloadT / slot.totalReloadT : 0,
                 sprinting: player.sprinting, moving: Math.hypot(player.vel.x, player.vel.z) > 1,
-                aiming: player.aiming, hatch: model.getObjectByName('rocketHatch').rotation.z,
+                aiming: player.aiming, carrierRoll: carrier.rotation.z, carrierY: carrier.position.y,
+                light: indicator.emissive.getHex(), brightness: indicator.emissiveIntensity,
                 cassette: model.getObjectByName('reloadRound').visible,
                 rocketCount: fixtureProjectiles.filter(p => p.ownerIsPlayer && p.kind === 'ROCKET').length,
                 impact: !!scene.getObjectByName('Rocket impact pressure ring'),
@@ -123,7 +131,7 @@ try {
     await page.waitForFunction(() => window.__rocketStudio?.selected === 'rocket');
     await studio.screenshot({ path: resolve(output, 'armory.jpg'), type: 'jpeg', quality: 94 });
     await studio.getByRole('button', { name: 'TEST RELOAD' }).click();
-    await page.waitForFunction(() => window.__rocketStudio?.phase === 'insert' && window.__rocketStudio.progress >= .57 && window.__rocketStudio.cassette);
+    await page.waitForFunction(() => window.__rocketStudio?.phase === 'insert' && window.__rocketStudio.progress >= .42 && window.__rocketStudio.cassette);
     await studio.screenshot({ path: resolve(output, 'armory-reload.jpg'), type: 'jpeg', quality: 94 });
     console.log('PASS: Armory launcher model and reload control');
   }
@@ -148,25 +156,31 @@ try {
     async function record(seconds, label) {
       const frameCount = Math.round(seconds * fps);
       for (let frame = 0; frame < frameCount; frame++) {
-        const { state, image } = await page.evaluate(() => {
+        const state = await page.evaluate(() => {
           const test = window.__rocket;
           for (let n = 0; n < 5; n++) test.step();
-          return { state: test.snapshot(), image: test.capture() };
+          return test.snapshot();
         });
-        const bytes = Buffer.from(image, 'base64');
-        writeFileSync(resolve(frames, String(index++).padStart(4, '0') + '.jpg'), bytes);
+        const frameIndex = index++;
         const name = label && frame === frameCount - 1 ? label
           : state.impact && !samples.impact ? 'impact'
           : state.rocketCount && !samples.discharge ? 'discharge'
           : state.rocketCount && index > samples.discharge?.frame + 4 && !samples.flight ? 'flight'
-          : state.phase === 'open' && state.hatch < -1.5 && !samples.access ? 'access'
-          : state.phase === 'insert' && state.cassette && state.progress > .43 && !samples.transfer ? 'transfer'
-          : state.phase === 'insert' && state.progress > .86 && !samples.seating ? 'seating'
-          : state.phase === 'close' && state.hatch > -1.5 && !samples.closure ? 'closure' : '';
-        if (name) {
-          samples[name] = { frame: index - 1, ...state };
-          writeFileSync(resolve(output, name + '.jpg'), bytes);
-          console.log('Captured ' + name);
+          : state.ammo === 0 && !state.phase && !samples.depleted ? 'depleted'
+          : state.progress >= ROCKET_REFRESH.extended && state.carrierRoll > .45 && !samples.access ? 'access'
+          : state.cassette && state.progress > .46 && !samples.transfer ? 'transfer'
+          : state.cassette && state.progress >= ROCKET_REFRESH.seat && !samples.seating ? 'seating'
+          : state.progress >= .75 && state.progress < ROCKET_REFRESH.lock && !samples.closure ? 'closure'
+          : state.progress >= ROCKET_REFRESH.lock && state.light === 0x42bfff && !samples.confirmation ? 'confirmation' : '';
+        if (name || !stillsOnly) {
+          const image = await page.evaluate(() => window.__rocket.capture());
+          const bytes = Buffer.from(image, 'base64');
+          if (!stillsOnly) writeFileSync(resolve(frames, String(frameIndex).padStart(4, '0') + '.jpg'), bytes);
+          if (name) {
+            samples[name] = { frame: frameIndex, ...state };
+            writeFileSync(resolve(output, name + '.jpg'), bytes);
+            console.log('Captured ' + name);
+          }
         }
       }
     }
@@ -188,12 +202,18 @@ try {
     await page.keyboard.press('KeyR');
     await record(4.45, 'ready');
     assert.ok(samples.walk.moving && samples.sprint.sprinting && samples.ads.aiming);
-    for (const phase of ['discharge', 'flight', 'impact', 'access', 'transfer', 'seating', 'closure']) assert.ok(samples[phase], phase);
+    for (const phase of ['discharge', 'flight', 'impact', 'depleted', 'access', 'transfer', 'seating', 'closure', 'confirmation']) assert.ok(samples[phase], phase);
     assert.equal(samples.discharge.shots - samples.idle.shots, 1);
     assert.equal(samples.discharge.ammo, 0);
     assert.equal(samples.ready.ammo, 1);
     assert.equal(samples.ready.reserve, 5);
     assert.equal(samples.ready.phase, undefined);
+    assert.equal(samples.idle.light, 0x42bfff);
+    assert.equal(samples.depleted.light, 0xe8a13a);
+    assert.ok(samples.access.carrierY < samples.idle.carrierY - .075);
+    assert.ok(samples.confirmation.brightness > samples.ready.brightness);
+    assert.equal(samples.ready.carrierY, samples.idle.carrierY);
+    assert.equal(samples.ready.carrierRoll, samples.idle.carrierRoll);
     const advance = async (frames) => page.evaluate(n => {
       for (let i = 0; i < n; i++) window.__rocket.step();
       return window.__rocket.snapshot();
@@ -201,14 +221,14 @@ try {
     await page.mouse.click(500, 230);
     assert.equal((await advance(100)).ammo, 0);
     await page.keyboard.press('KeyR');
-    const opening = await advance(60);
-    assert.equal(opening.phase, 'open');
+    const opening = await advance(155);
+    assert.ok(opening.carrierRoll > .45, 'Pause an extended carrier');
     await page.keyboard.press('KeyP');
     await page.waitForFunction(() => !window.__rocket.ready);
     const paused = await advance(60);
     assert.equal(paused.phase, opening.phase);
     assert.equal(paused.progress, opening.progress);
-    assert.equal(paused.hatch, opening.hatch);
+    assert.equal(paused.carrierRoll, opening.carrierRoll);
     await page.keyboard.press('KeyP');
     await page.waitForFunction(() => window.__rocket.ready);
     await page.keyboard.press('Digit2');
@@ -219,20 +239,21 @@ try {
     assert.equal(returned.phase, undefined);
     assert.equal(returned.ammo, 0);
     assert.equal(returned.reserve, 5);
-    assert.equal(returned.hatch, 0);
+    assert.equal(returned.carrierRoll, 0);
     assert.equal(returned.cassette, false);
     assert.deepEqual(errors, []);
-    // Mix the two shipped clips at the captured launch and cover-lock timestamps.
+    // Align shipped temporary clips with the authoritative visual markers.
     const toMs = seconds => Math.round(seconds * 1000);
     const shotMs = toMs(samples.discharge.frame / fps);
-    const lockMs = toMs(samples.closure.frame / fps + (.65 - samples.closure.progress) * samples.closure.phaseDuration);
-    const mix = `[1:a]volume=.8,adelay=${shotMs}:all=1[shot];[2:a]volume=.82,adelay=${lockMs}:all=1[lock];[shot][lock]amix=inputs=2:duration=longest:normalize=0,apad[audio]`;
-    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(fps), '-i', resolve(frames, '%04d.jpg'),
+    const cueTime = marker => toMs(samples.confirmation.frame / fps + (marker - samples.confirmation.progress) * 3.96);
+    const mix = `[1:a]volume=.8,adelay=${shotMs}:all=1[shot];[2:a]volume=.82,adelay=${cueTime(ROCKET_REFRESH.lock)}:all=1[lock];[3:a]atrim=duration=.48,afade=t=out:st=.3:d=.18,volume=.32,adelay=${cueTime(ROCKET_REFRESH.release)}:all=1[hiss];[shot][lock][hiss]amix=inputs=3:duration=longest:normalize=0,apad[audio]`;
+    if (!stillsOnly) execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(fps), '-i', resolve(frames, '%04d.jpg'),
       '-i', 'src/assets/audio/weapons/batch1/shotgun_fire_single.wav',
       '-i', 'src/assets/audio/weapons/lmg-fidelity/lmg_feed_cover_close.wav',
+      '-i', 'src/assets/audio/weapons/batch3/plasma_cooling_hiss.wav',
       '-filter_complex', mix, '-map', '0:v', '-map', '[audio]', '-c:v', 'libx264', '-pix_fmt', 'yuv420p',
       '-crf', '20', '-c:a', 'aac', '-b:a', '160k', '-shortest', '-movflags', '+faststart', resolve(output, 'area51.mp4')]);
-    writeFileSync(resolve(output, 'validation.json'), JSON.stringify({ fps, samples, pauseAndSwitchPassed: true, errors }, null, 2));
+    writeFileSync(resolve(output, 'validation.json'), JSON.stringify({ fps, stillsOnly, samples, pauseAndSwitchPassed: true, errors }, null, 2));
     console.log('PASS: actual Area 51 launcher input, flight, collision, full reload and recovery');
   }
   assert.deepEqual(errors, []);

@@ -1,4 +1,4 @@
-import { createRocketAnimator, ROCKET_MODULE_SEAT } from './rocketAnimation';
+import { createRocketAnimator } from './rocketAnimation';
 import {createPlasmaRecoil,type PlasmaRecoil} from './plasmaRecoil';
 import {buildPlasmaModel} from './plasmaModel';
 import {createPlasmaAnimator} from './plasmaAnimation';
@@ -1273,77 +1273,128 @@ export function createWeaponAssembly(id: string, options: { firstPerson?: boolea
     const model=buildRailgunModel(body,parts,{steel,dark,polymer,rubber,edge,glow},!!options.firstPerson);
     muzzle.position.fromArray(model.muzzle);railgunUpdate=model.update;
   } else if (id === 'rocket') {
-    steel.color.setHex(0x505b63); steel.metalness = .56; steel.roughness = .48;
-    dark.color.setHex(0x293138); dark.metalness = .47;
-    polymer.color.setHex(0x343a40);
-    edge.color.setHex(0x869199); edge.metalness = .52;
-    glow.color.setHex(0xf7ab56); glow.emissive.setHex(0xf48e30); glow.emissiveIntensity = .85;
+    steel.color.setHex(0x343c45); steel.metalness = .54; steel.roughness = .53;
+    dark.color.setHex(0x14171b); dark.metalness = .30; dark.roughness = .64;
+    polymer.color.setHex(0x292e34); polymer.roughness = .76;
+    edge.color.setHex(0x77818b); edge.metalness = .58; edge.roughness = .39;
+    glow.color.setHex(0x42bfff); glow.emissive.setHex(0x42bfff); glow.emissiveIntensity = .78;
+    const olive = new THREE.MeshStandardMaterial({ color: 0x464d43, metalness: .32, roughness: .63 });
+    materials.push(olive);
 
-    // The revolved section has a visible bore instead of a solid end cap.
-    function collar(name: string, profile: [number, number][], finish: THREE.Material, x = 0, y = .046) {
+    // Revolved armour and a shallow, shadowed decorative front recess.
+    function collar(name: string, profile: [number, number][], finish: THREE.Material,
+      parent: THREE.Object3D = body, x = 0, y = .042) {
       const shape = profile.map(([radius, z]) => new THREE.Vector2(radius, z));
       shape.push(shape[0]);
-      const geometry = new THREE.LatheGeometry(shape, 16);
+      const geometry = new THREE.LatheGeometry(shape, 28);
       geometry.rotateX(Math.PI / 2);
-      mesh(name, geometry, finish, x, y, 0);
+      mesh(name, geometry, finish, x, y, 0, parent);
     }
-    collar('Reinforced launch tube', [[.044, -.578], [.063, -.578], [.068, -.554], [.056, -.473],
-      [.055, -.173], [.049, -.145], [.041, -.145], [.041, -.46]], steel);
-    collar('Recessed muzzle liner', [[.039, -.578], [.045, -.578], [.045, -.493], [.033, -.505]], dark);
-    collar('Front shock collar', [[.057, -.482], [.070, -.482], [.073, -.457], [.058, -.440]], edge);
-    collar('Rear shroud collar', [[.054, -.228], [.069, -.228], [.069, -.188], [.055, -.174]], dark);
+    collar('Unbroken carbon seam bed', [[.062, -.563], [.070, -.548], [.070, .173],
+      [.058, .188], [.052, .173], [.052, -.556]], dark);
+    collar('Tapered forward body armour', [[.071, -.473], [.083, -.449], [.081, -.351],
+      [.073, -.328], [.065, -.328], [.065, -.462]], steel);
+    collar('Central cylindrical graphite armour', [[.071, -.322], [.079, -.304], [.079, -.054],
+      [.074, -.037], [.067, -.037], [.066, -.316]], polymer);
+    collar('Rear cylindrical armour', [[.070, -.027], [.080, -.011], [.081, .132],
+      [.074, .167], [.068, .167], [.066, -.021]], steel);
+    collar('Indented centre expansion band', [[.070, -.157], [.081, -.157], [.082, -.147],
+      [.081, -.136], [.070, -.136]], dark);
+    collar('Front shock shroud', [[.062, -.586], [.080, -.586], [.089, -.565], [.086, -.497],
+      [.079, -.475], [.067, -.488]], dark);
+    collar('Thin titanium lip', [[.054, -.589], [.072, -.589], [.080, -.583], [.080, -.577],
+      [.056, -.577]], edge, body);
+    collar('Recessed muzzle steps', [[.050, -.588], [.055, -.588], [.057, -.561],
+      [.052, -.553], [.053, -.528], [.035, -.528], [.034, -.549]], steel, body);
+    tube('Shadowed decorative recess', .044, .009, 0, .042, -.516, rubber, body);
+    for (const angle of [-2.45, -.69, .69, 2.45]) {
+      const x = Math.sin(angle) * .082, y = .042 + Math.cos(angle) * .082;
+      const guard = box('Slotted front armour lug', .024, .014, .070, x, y, -.533, steel, body);
+      guard.rotation.z = -angle;
+      box('Inset front lug relief', .010, .004, .036, x * 1.086, .042 + (y - .042) * 1.086,
+        -.530, dark, body).rotation.z = -angle;
+    }
 
-    // Open left exchange bay. Its roof, rails and rear bulkhead visibly join the tube housing.
-    box('Upper bridge and launch tube bedding', .158, .055, .34, .003, .042, .005, polymer);
-    box('Exchange bay back wall', .076, .074, .245, .034, -.012, .031, dark);
-    box('Lower exchange bay sill', .159, .023, .247, -.012, -.052, .032, steel);
-    for (const z of [-.074, .139])
-      box('Cassette guide rail', .085, .020, .022, -.055, -.024, z, edge);
-    box('Forward receiver bulkhead', .179, .113, .043, -.009, .012, -.110, steel);
-    box('Rear receiver bulkhead', .181, .118, .065, -.006, .012, .168, dark);
     const rear = options.firstPerson ? .233 : .385;
-    const rearRadius = options.firstPerson ? .064 : .077;
-    collar('Faceted exhaust cone', [[.041, .173], [.056, .173], [.062, rear - .039],
-      [rearRadius, rear - .015], [rearRadius - .001, rear], [.049, rear], [.036, rear - .037]], steel);
-    collar('Exhaust break ring', [[.051, rear-.019], [rearRadius, rear-.019], [rearRadius + .002, rear-.006], [.051, rear-.006]], dark);
-    for (const x of [-1, 1]) {
-      for (const z of [-.411, -.353, -.295])
-        box('Bedded composite shroud rib', .022, .061, .048, x * .052, .039, z, polymer).rotation.x = -.23;
-      box('Longitudinal bed rail', .022, .020, .29, x * .053, .001, -.329, dark);
+    const rim = options.firstPerson ? .063 : .075;
+    collar('Chamfered rear housing', [[.064, .144], [.077, .157], [.072, .189],
+      [rim, rear -.010], [rim -.006, rear], [.041, rear], [.042, .167]], steel);
+    collar('Rear housing isolation ring', [[.050, rear-.027], [rim+.004, rear-.027],
+      [rim+.002, rear-.018], [.048, rear-.018]], dark);
+    tube('Recessed back plate', .044, .009, 0, .042, rear - .018, dark, body);
+
+    const shoulders = [[-.376,.045],[-.348,.074],[-.097,.074],[-.048,.042],[-.075,.008],[-.327,.010]];
+    for (const side of [-1, 1]) {
+      silhouette('Inset side panel boundary', shoulders, .016, dark, body).position.x = side * .065;
+      silhouette('Sculpted graphite side armour',
+        [[-.355,.044],[-.335,.068],[-.107,.068],[-.070,.041],[-.087,.020],[-.326,.017]],
+        .012, side === -1 ? olive : polymer, body).position.x = side * .072;
+      for (const z of [-.297, -.111]) {
+        tube('Recessed cosmetic fastener', .006, .004, side*.081, .050, z, dark, body).rotation.set(0,0,Math.PI/2);
+        tube('Fastener centre', .0028, .004, side*.082, .050, z, edge, body).rotation.set(0,0,Math.PI/2);
+      }
+      for (const [index, depth] of [.024, .014, .008].entries())
+        box('Zero Directive manufacturing stripe', .0015, .0026, depth, side * .080, .034 + index * .006,
+          -.265, edge, body).rotation.x = -.38;
+      silhouette('Lower angular exoskeleton shoulder', [[-.247,-.026],[-.219,-.005],[-.022,-.005],
+        [.014,-.028],[-.018,-.049],[-.226,-.053]], .018, polymer, body).position.x = side * .063;
     }
-    box('Forward support yoke', .093, .037, .088, -.018, -.023, -.227, steel);
+    box('Upper longitudinal protective spine', .045, .016, .302, .004, .117, -.264, dark, body);
+    box('Forward support yoke', .098, .042, .084, -.014, -.018, -.246, steel, body);
     const support = group('rocketSupportGrip', -.043, .021, -.226);
     grip(0, support);
     const control = group('rocketControlGrip', .043, .045, .082);
     grip(0, control);
-    box('Rear control bridge', .072, .025, .090, .043, -.045, .082, steel);
-    box('Trigger guard bridge', .024, .013, .081, .043, -.077, .023, dark);
+    silhouette('Rear industrial control bracket', [[.044,.024],[.143,.022],[.161,-.015],
+      [.109,-.068],[.022,-.065],[.009,-.026]], .061, steel, body).position.x = .040;
+    box('Trigger guard bridge', .024, .013, .081, .043, -.077, .023, dark, body);
 
-    // The shallow sight remains below the actual centre ray in first person.
-    box('Optical bridge', .061, .021, .173, .026, .094, -.132, steel);
-    collar('Recessed sight housing', [[.015, -.250], [.026, -.250], [.028, -.232], [.022, -.084],
-      [.025, -.071], [.015, -.071], [.014, -.233]], dark, .026, .117);
-    ring('Sight lens retaining ring', .017, .003, .026, .117, -.073, edge);
-    box('Optical status window', .014, .004, .034, .045, .139, -.122, glow);
-    for (const z of [-.154, -.115, .127])
-      box('Bridge reinforcing shoulder', .164, .011, .019, .003, .074, z, dark);
+    box('Low-profile sensor bridge', .058, .024, .135, .025, .115, -.145, steel, body);
+    collar('Recessed sight housing', [[.013, -.223], [.023, -.223], [.024, -.200], [.021, -.103],
+      [.023, -.088], [.013, -.088], [.013, -.218]], dark, body, .025, .135);
+    ring('Rear sight lens retaining ring', .014, .002, .025, .135, -.086, edge, body);
+    const display = group('rocketDisplay', -.036, .116, .087);
+    display.rotation.x = -.42;
+    box('Armoured status bezel', .066, .037, .017, 0, 0, 0, dark, display);
+    box('Recessed status glass', .055, .027, .009, 0, 0, .009, dark, display);
+    box('Primary illuminated status field', .031, .013, .002, -.005, .002, .015, glow, display);
+    for (const y of [-.006, .003, .010])
+      box('Status display tick', .005, .002, .002, .018, y, .015, glow, display);
 
-    const hatch = group('rocketHatch', -.102, .063, .029);
-    tube('Access housing hinge', .009, .220, 0, 0, 0, edge, hatch);
-    box('Hinged access housing', .014, .105, .207, 0, -.053, 0, polymer, hatch);
-    box('Raised hatch pull', .012, .025, .060, -.010, -.074, .046, steel, hatch);
-    box('Hatch lower reinforcement', .006, .019, .191, -.006, -.092, 0, dark, hatch);
-    for (let i = 0; i < 4; i++)
-      box('Inset amber hazard slash', .002, .018, .008, -.008, -.049, -.071 + i * .014, glow, hatch).rotation.x = -.42;
+    const carrier = group('rocketUndercarriage', 0, -.047, -.096);
+    silhouette('Armoured underslung carriage', [[-.139,.013],[-.122,.025],[.102,.025],
+      [.148,-.005],[.111,-.044],[-.110,-.053],[-.137,-.032]], .119, polymer, carrier);
+    silhouette('Recessed undercarriage break', [[-.111,-.007],[-.092,.005],[.098,.005],
+      [.112,-.010],[.084,-.035],[-.098,-.039]], .124, dark, carrier);
+    for (const side of [-1, 1]) {
+      const rib = silhouette('Bevelled carriage armour cheek', [[-.117,.002],[-.094,.015],[.087,.015],
+        [.116,-.003],[.088,-.024],[-.086,-.027]], .016, steel, carrier);
+      rib.position.x = side * .061;
+      box('Carriage seam accents', .002, .005, .103, side * .071, -.013, -.013, edge, carrier);
+      for (const z of [.036, .051, .066])
+        box('Carriage status cell', .003, .006, .009, side * .072, -.005, z, glow, carrier);
+    }
+    box('Shrouded cosmetic link', .054, .034, .039, .031, .022, -.091, dark, carrier);
+    box('Glove contact reinforcement', .020, .034, .065, -.070, -.009, -.060, steel, carrier);
+    const pull = new THREE.Object3D();
+    pull.position.set(-.112, -.021, -.048);
+    carrier.add(pull);
+    parts.rocketPull = pull;
+    const propSeat = new THREE.Object3D();
+    propSeat.position.set(-.024, .024, .018);
+    carrier.add(propSeat);
+    parts.rocketPropSeat = propSeat;
 
-    const round = group('reloadRound', ...ROCKET_MODULE_SEAT);
-    box('Armoured exchange cassette', .083, .059, .171, 0, 0, 0, dark, round);
-    for (const z of [-.072, .072]) box('Cassette locating ferrule', .089, .055, .022, 0, 0, z, edge, round);
-    box('Cassette grip plate', .008, .042, .079, -.044, 0, 0, rubber, round);
-    box('Cassette status strip', .003, .005, .074, -.049, .021, 0, glow, round);
+    const round = group('reloadRound', 0, -.023, -.078);
+    silhouette('Sealed fictional refresh cartridge', [[-.060,-.014],[-.048,.020],[.044,.020],
+      [.064,.006],[.047,-.018],[-.044,-.018]], .070, olive, round);
+    for (const z of [-.046, .043])
+      box('Sealed cartridge end band', .074, .033, .016, 0, 0, z, edge, round);
+    box('Cartridge hand contact', .007, .027, .063, -.036, -.002, .015, rubber, round);
+    box('Cartridge witness mark', .002, .004, .046, -.041, .011, -.002, glow, round);
     round.visible = false;
-    muzzle.position.set(0, .046, -.582);
-    backblast.position.set(0, .046, rear + .005);
+    muzzle.position.set(0, .042, -.592);
+    backblast.position.set(0, .042, rear + .005);
   } else {
     box('Launcher receiver', 0.076, 0.075, 0.2, 0, 0.027, 0.085, steel);
     stock();
@@ -1540,7 +1591,7 @@ export function createWeaponAssembly(id: string, options: { firstPerson?: boolea
       }
     },
   };
-  const rocketParts = id === 'rocket' ? createRocketAnimator(assembly, !!options.firstPerson) : undefined;
+  const rocketParts = id === 'rocket' ? createRocketAnimator(assembly, !!options.firstPerson, glow) : undefined;
   const plasmaParts=id==='laser'?createPlasmaAnimator(assembly,false):undefined;
   const railgunParts=id==='railgun'?createRailgunAnimator(assembly,false):undefined;
   return assembly;

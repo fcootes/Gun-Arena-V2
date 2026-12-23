@@ -93,7 +93,7 @@ export const VIEWMODEL_GRIPS: Readonly<Record<WeaponModelId, ViewmodelGrip>> = {
   railgun: grip(primary(), under(-.25,-.090), { sleeveLength:.28, hip: [.15, -.235, -.42], aim: [0, -.157, -.42], sprint: [-.045, -.285, -.49], sprintRotation: [-.12, .56, -.12] }),
   rocket: grip({ ...primary(.082, .081, -.068), followPart: 'rocketControlGrip', partOffset: [.038, -.113, 0] },
     { ...vertical(-.226, -.081, -.085), followPart: 'rocketSupportGrip', partOffset: [-.038, -.106, 0] }, {
-      hip: [.178, -.242, -.417], hipRotation: [-.14, .16, .12], aim: [-.026, -.117, -.438],
+      hip: [.178, -.242, -.417], hipRotation: [-.14, .16, .12], aim: [-.025, -.135, -.438],
       sprint: [-.025, -.313, -.447], sprintRotation: [-.09, .31, -.14],
       elbows: { right: [.34, -.57, -.235], left: [-.22, -.57, -.22] }, sleeveLength: .28,
     }),
