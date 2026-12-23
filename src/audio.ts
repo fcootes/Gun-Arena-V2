@@ -320,6 +320,8 @@ export const AUDIO = {
   lmgBoxOut: new SoundTrack(LMG_MECHANICAL_AUDIO_URLS.lmgBoxOut, 1),
   lmgBoxIn: new SoundTrack(LMG_MECHANICAL_AUDIO_URLS.lmgBoxIn, 1),
   lmgCoverClose: new SoundTrack(LMG_MECHANICAL_AUDIO_URLS.lmgCoverClose, 1),
+  rocketLock: new SoundTrack(LMG_MECHANICAL_AUDIO_URLS.lmgCoverClose, 1),
+  rocketRelease: new SoundTrack(THIRD_BATCH_AUDIO_URLS.laserVent, 1),
   lmgCharge: new SoundTrack(LMG_MECHANICAL_AUDIO_URLS.lmgCharge, 1),
   lmgReloadTactical: new SoundTrack(SECOND_BATCH_AUDIO_URLS.lmgReloadTactical, 2),
   lmgReloadEmpty: new SoundTrack(SECOND_BATCH_AUDIO_URLS.lmgReloadEmpty, 2),

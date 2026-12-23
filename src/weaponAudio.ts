@@ -1,3 +1,4 @@
+import { ROCKET_REFRESH } from './rocketAnimation';
 import {PLASMA} from './plasmaMechanics';
 import type {RailgunListener} from './railgunMechanics';
 import { LmgFireAudio } from './lmgFireAudio';
@@ -17,7 +18,9 @@ const reloadProfiles = {
   pistol: { tactical: AUDIO.pistolReloadTactical, empty: AUDIO.pistolReloadEmpty, tacticalDuration: 1.1856, emptyDuration: 2.09, chamberStart: 1.3585 },
   sniper: { tactical: AUDIO.sniperReloadTactical, empty: AUDIO.sniperReloadEmpty, tacticalDuration: 1.6848, emptyDuration: 2.97, chamberStart: 1.9305 },
 };
+const rocketTracks = [AUDIO.rocketLock, AUDIO.rocketRelease];
 const reloadTracks = [
+  ...rocketTracks,
   AUDIO.smgReloadTactical, AUDIO.smgReloadEmpty,
   AUDIO.lmgReloadTactical, AUDIO.lmgReloadEmpty, AUDIO.lmgBoxOut, AUDIO.lmgBoxIn, AUDIO.lmgCharge, AUDIO.lmgCoverClose,
   AUDIO.brReloadTactical, AUDIO.brReloadEmpty, AUDIO.brMagazineOut, AUDIO.brMagazineIn, AUDIO.brCharge,
@@ -28,7 +31,7 @@ const reloadTracks = [
   AUDIO.laserVent, AUDIO.plasmaReloadEmpty, AUDIO.plasmaInsert,
 ];
 const weaponUrls = { ...LMG_MECHANICAL_AUDIO_URLS, ...FIRST_BATCH_AUDIO_URLS, ...SECOND_BATCH_AUDIO_URLS, ...THIRD_BATCH_AUDIO_URLS, ...BR_MECHANICAL_AUDIO_URLS };
-const weaponTracks = Object.keys(weaponUrls).map(key => AUDIO[key as keyof typeof weaponUrls]);
+const weaponTracks = [...rocketTracks, ...Object.keys(weaponUrls).map(key => AUDIO[key as keyof typeof weaponUrls])];
 
 const lmgFireAudio = new LmgFireAudio(SECOND_BATCH_AUDIO_URLS.lmgFire,
   SECOND_BATCH_AUDIO_URLS.lmgAuto);
@@ -36,6 +39,10 @@ const lmgFireAudio = new LmgFireAudio(SECOND_BATCH_AUDIO_URLS.lmgFire,
 /** Prime only recordings for the current loadout and spawned actors; later shots stay lazy. */
 export function prepareWeaponAudio(ids: readonly string[]): void {
   if (ids.includes('lmg')) void lmgFireAudio.prepare();
+  if (ids.includes('rocket')) {
+    rocketTracks.forEach(track => track.prepare());
+    AUDIO.shotgunShot.prepare();
+  }
   const wanted = new Set(ids.map(id => id === 'laser' ? 'plasma' : id));
   for (const key of Object.keys(weaponUrls)) {
     // The sustain file is decoded by LmgFireAudio; its legacy HTML loop
@@ -127,6 +134,22 @@ export const playLmgMechanicalEvent: LmgListener = (event,speed,late) => {
   if(offset<clip)track.play(1,true,1/speed,offset);
 };
 
+// W05 uses isolated voices for the shared recordings, so pausing or switching
+// the launcher cannot cut off the original LMG or Plasma action.
+const rocketRefreshCues = [
+  { at: ROCKET_REFRESH.lock, track: AUDIO.rocketLock, volume: .82, clip: .3185 },
+  { at: ROCKET_REFRESH.release, track: AUDIO.rocketRelease, volume: .32, clip: .38 },
+];
+export function updateRocketRefreshAudio(before: number, after: number, duration: number): void {
+  if (duration <= 0) return;
+  for (const { at, track, volume, clip } of rocketRefreshCues) {
+    const remaining = duration * (1 - at);
+    if (before <= remaining || after > remaining) continue;
+    const late = remaining - after;
+    if (late < clip) track.play(volume, true, 1, late);
+  }
+}
+
 export function playWeaponReloadAudio(weapon: WeaponDef, state: WeaponSlotState): boolean {
   if (!state.reloading || !state.reloadSequence) return false;
   if (weapon.id === 'smg' && ['open','chamber'].includes(state.reloadSequence.phases[0].phase)) {
@@ -139,6 +162,7 @@ export function playWeaponReloadAudio(weapon: WeaponDef, state: WeaponSlotState)
   if (weapon.id === 'lmg' && ['lift','chamber'].includes(state.reloadSequence.phases[0].phase)) { stopWeaponReloadAudio(); AUDIO.lmgAuto.stop(); return true; }
   if(weapon.id==='railgun'){stopWeaponReloadAudio();updateRailgunWeaponAudio(false,0);return true;}
   if (weapon.id === 'br') { stopWeaponReloadAudio(); AUDIO.brBurst.stop(); return true; }
+  if (weapon.id === 'rocket') { stopWeaponReloadAudio(); return true; }
   if (weapon.id === 'sniper') {
     stopWeaponReloadAudio();
     sniperReloads.set(state, {sequence:state.reloadSequence,started:false});
